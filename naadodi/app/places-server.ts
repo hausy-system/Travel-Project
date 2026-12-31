@@ -7,7 +7,16 @@ import { Place, getPlaceBySlug } from "./places";
  */
 export async function loadPlaceBySlug(
   slug: string,
-): Promise<(Place & { id?: string; avgRating?: number; reviewCount?: number }) | undefined> {
+): Promise<
+  | (Place & {
+      id?: string;
+      lat?: number;
+      lng?: number;
+      avgRating?: number;
+      reviewCount?: number;
+    })
+  | undefined
+> {
   if (API_MODE !== "live") {
     return getPlaceBySlug(slug);
   }
@@ -30,6 +39,8 @@ export async function loadPlaceBySlug(
       bestTime: data.best_time || undefined,
       accessNotes: data.access_notes || undefined,
       updatedAt: data.updated_at.slice(0, 10),
+      lat: data.lat || undefined,
+      lng: data.lng || undefined,
       avgRating: data.avg_rating,
       reviewCount: data.review_count,
     };

@@ -91,4 +91,50 @@ assert.equal(isSafeNextPath("//evil.example"), false);
 assert.equal(hashFingerprint("1.2.3.4", "salt", "2026-12-31").length, 64);
 console.log("Triage, fairness, and security checks passed.");
 
+import {
+  parseGoogleMapsCoords,
+  isInKeralaBounds,
+  isShortGoogleMapsLink,
+  buildDirectionsUrl,
+} from "./lib/maps.ts";
+
+assert.deepEqual(parseGoogleMapsCoords("11.6712, 75.9325"), {
+  lat: 11.6712,
+  lng: 75.9325,
+});
+assert.deepEqual(
+  parseGoogleMapsCoords(
+    "https://www.google.com/maps/place/Meenmutty/@11.6712,75.9325,15z/data=!3m1!4b1",
+  ),
+  { lat: 11.6712, lng: 75.9325 },
+);
+assert.deepEqual(
+  parseGoogleMapsCoords(
+    "https://www.google.com/maps/place/Spot/@11.5,75.8,12z/data=!4m2!3d11.6712!4d75.9325",
+  ),
+  { lat: 11.6712, lng: 75.9325 },
+);
+assert.deepEqual(
+  parseGoogleMapsCoords("https://www.google.com/maps?q=9.9312,76.2673"),
+  { lat: 9.9312, lng: 76.2673 },
+);
+assert.equal(isShortGoogleMapsLink("https://maps.app.goo.gl/abc123"), true);
+assert.equal(isInKeralaBounds(11.6712, 75.9325), true);
+assert.equal(isInKeralaBounds(13.0827, 80.2707), false); // Chennai
+assert.equal(
+  buildDirectionsUrl({
+    name: "Meenmutty",
+    district: "Wayanad",
+    lat: 11.6712,
+    lng: 75.9325,
+  }),
+  "https://www.google.com/maps/dir/?api=1&destination=11.6712,75.9325",
+);
+assert.ok(
+  buildDirectionsUrl({ name: "Fort Kochi", district: "Ernakulam" }).includes(
+    "maps/search/?api=1&query=",
+  ),
+);
+console.log("Google Maps parser, Kerala bounds, and directions checks passed.");
+
 console.log("Trip relevance checks passed.");

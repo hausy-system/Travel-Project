@@ -65,6 +65,11 @@ export async function GET(
     .sort((a: { sort_order: number }, b: { sort_order: number }) => a.sort_order - b.sort_order)
     .map((ph: { public_url: string }) => ({ url: ph.public_url }));
 
+  const { data: coordsRows } = await db.rpc("get_place_coords", { p_slug: slug });
+  const coords = Array.isArray(coordsRows) ? coordsRows[0] : coordsRows;
+  const lat = typeof coords?.lat === "number" ? coords.lat : 0;
+  const lng = typeof coords?.lng === "number" ? coords.lng : 0;
+
   return NextResponse.json(
     {
       id: place.id,
@@ -75,8 +80,8 @@ export async function GET(
       locality: place.locality,
       category: c?.name || "",
       category_slug: c?.slug || "",
-      lat: 0,
-      lng: 0,
+      lat,
+      lng,
       description: place.description,
       directions: place.directions,
       hours: place.hours,

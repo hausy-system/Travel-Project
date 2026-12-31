@@ -129,7 +129,10 @@ export default function MeClient() {
         )}
       </section>
 
-      <div>
+      <div className="action-bar">
+        <Link className="pill small" href="/submit">
+          Add a place
+        </Link>
         <button className="action-btn" onClick={signOut}>
           Sign out
         </button>

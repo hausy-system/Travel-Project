@@ -11,7 +11,9 @@ import {
   places,
 } from "../../places";
 import { loadPlaceBySlug } from "../../places-server";
+import { buildDirectionsUrl } from "@/lib/maps";
 import { SITE_URL } from "../../site";
+import PlaceMap from "../../components/PlaceMap";
 import PlaceActions from "./PlaceActions";
 import "../../subpages.css";
 
@@ -79,7 +81,12 @@ export default async function PlacePage({
     ],
   };
 
-  // Emit only verified fields — never fabricate ratings or opening hours
+  // Emit only verified fields — never fabricate ratings, hours, or coordinates
+  const hasCoords =
+    typeof place.lat === "number" &&
+    typeof place.lng === "number" &&
+    !(place.lat === 0 && place.lng === 0);
+
   const attractionLd = {
     "@context": "https://schema.org",
     "@type": "TouristAttraction",
@@ -89,6 +96,15 @@ export default async function PlacePage({
     image: [imageUrl],
     touristType: place.category,
     publicAccess: true,
+    ...(hasCoords
+      ? {
+          geo: {
+            "@type": "GeoCoordinates",
+            latitude: place.lat,
+            longitude: place.lng,
+          },
+        }
+      : {}),
     address: {
       "@type": "PostalAddress",
       addressLocality: place.locality || place.district,
@@ -141,6 +157,14 @@ export default async function PlacePage({
             <p className="verify-note">
               Starter illustration — verified community photos will replace category artwork after production launch.
             </p>
+            {hasCoords && (
+              <PlaceMap
+                name={place.name}
+                district={place.district}
+                lat={place.lat!}
+                lng={place.lng!}
+              />
+            )}
             <PlaceActions place={place} />
           </div>
 
@@ -191,6 +215,20 @@ export default async function PlacePage({
                 <dt>Last updated</dt>
                 <dd>{place.updatedAt || "2026-12-31"}</dd>
               </div>
+              {hasCoords && (
+                <div>
+                  <dt>Coordinates</dt>
+                  <dd>
+                    <a
+                      target="_blank"
+                      rel="noreferrer"
+                      href={buildDirectionsUrl(place)}
+                    >
+                      {place.lat!.toFixed(5)}, {place.lng!.toFixed(5)}
+                    </a>
+                  </dd>
+                </div>
+              )}
             </dl>
           </aside>
         </div>

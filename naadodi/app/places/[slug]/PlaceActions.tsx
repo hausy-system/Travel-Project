@@ -4,6 +4,7 @@ import { FormEvent, useEffect, useState } from "react";
 import { Bookmark, MapPin, Share2, Star, Check, ThumbsUp, Flag } from "lucide-react";
 import type { Place } from "../../places";
 import { placeSlug } from "../../places";
+import { buildDirectionsUrl } from "@/lib/maps";
 import {
   API_MODE,
   ApiReview,
@@ -56,7 +57,7 @@ function mapApiReview(r: ApiReview, key: string): Review {
 export default function PlaceActions({
   place,
 }: {
-  place: Place & { id?: string };
+  place: Place & { id?: string; lat?: number; lng?: number };
 }) {
   const id = placeKey(place);
   const slug = placeSlug(place);
@@ -224,9 +225,7 @@ export default function PlaceActions({
     }
   }
 
-  const mapsUrl =
-    "https://www.google.com/maps/search/?api=1&query=" +
-    encodeURIComponent(`${place.name}, ${place.district}, Kerala, India`);
+  const mapsUrl = buildDirectionsUrl(place);
 
   return (
     <>

@@ -258,6 +258,21 @@ begin
 end;
 $$;
 
+create or replace function public.get_place_coords(p_slug text)
+returns table (lat double precision, lng double precision)
+language sql
+stable
+as $$
+  select
+    st_y(p.location::geometry) as lat,
+    st_x(p.location::geometry) as lng
+  from public.places p
+  where p.slug = p_slug
+    and p.status = 'approved'
+    and p.deleted_at is null
+  limit 1;
+$$;
+
 -- 9. Row-Level Security (RLS)
 alter table public.districts enable row level security;
 alter table public.categories enable row level security;
