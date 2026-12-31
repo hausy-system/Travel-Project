@@ -60,4 +60,35 @@ for (const g of groups)
     assert.ok(Math.max(...scores) >= 3);
     assert.ok(Math.max(...scores) > Math.min(...scores));
   }
+import {
+  triageReviewText,
+  bayesianRating,
+  isSafeNextPath,
+  hashFingerprint,
+} from "./lib/triage.ts";
+
+// Triage rules (EN / Manglish / Malayalam safe)
+assert.equal(
+  triageReviewText("Kakkadampoyil morning vibe adipoli aanu, family aayi pokan nalla spot.").holdForReview,
+  false,
+);
+assert.equal(
+  triageReviewText("രാവിലെ നേരത്തെ എത്തിയാൽ നല്ല മൂടൽമഞ്ഞും കാണാം.").holdForReview,
+  false,
+);
+assert.equal(
+  triageReviewText("Visit https://spam.example for cheap packages").holdForReview,
+  true,
+);
+assert.equal(
+  triageReviewText("Whatsapp me +91 98765 43210").holdForReview,
+  true,
+);
+assert.equal(triageReviewText("Lovely waterfall!", "", true).holdForReview, true);
+assert.ok(bayesianRating(4.6, 50) > bayesianRating(5.0, 1));
+assert.equal(isSafeNextPath("/places/kappil-beach"), true);
+assert.equal(isSafeNextPath("//evil.example"), false);
+assert.equal(hashFingerprint("1.2.3.4", "salt", "2026-12-31").length, 64);
+console.log("Triage, fairness, and security checks passed.");
+
 console.log("Trip relevance checks passed.");

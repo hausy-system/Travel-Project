@@ -64,14 +64,19 @@ export type ApiPlaceDetail = {
 
 export async function apiFetch<T>(
   path: string,
-  options: RequestInit & { serverSide?: boolean; revalidate?: number } = {},
+  options: RequestInit & {
+    serverSide?: boolean;
+    revalidate?: number;
+    accessToken?: string;
+  } = {},
 ): Promise<T> {
-  const { serverSide = false, revalidate, headers, ...init } = options;
+  const { serverSide = false, revalidate, accessToken, headers, ...init } = options;
   const res = await fetch(apiUrl(path, serverSide), {
     ...init,
     credentials: serverSide ? undefined : "include",
     headers: {
       "Content-Type": "application/json",
+      ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
       ...headers,
     },
     ...(serverSide && revalidate !== undefined
