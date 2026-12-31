@@ -1,5 +1,6 @@
 "use client";
 import { useState, useEffect, useRef, FormEvent } from "react";
+import Link from "next/link";
 import {
   ArrowDown,
   ArrowUpRight,
@@ -16,7 +17,15 @@ import {
   Check,
   Feather,
 } from "lucide-react";
-import { categories, districts, places, Place } from "./places";
+import {
+  categories,
+  districts,
+  placeArt,
+  placeSlug,
+  places,
+  Place,
+} from "./places";
+import { SITE_NAME, SITE_URL } from "./site";
 import { relevance } from "./trips";
 import Trek from "./trek";
 import gsap from "gsap";
@@ -30,11 +39,23 @@ type Journal = {
   reviews: Review[];
 };
 const key = (p: Place) => p.name + " · " + p.district;
-const art = (p: Place) =>
-  "/" +
-  ["ride", "spot3", "spot0", "spot2", "spot1"][categories.indexOf(p.category)] +
-  ".webp";
+const art = placeArt;
 const blank: Journal = { saved: [], pending: [], approved: [], reviews: [] };
+const siteJsonLd = [
+  {
+    "@context": "https://schema.org",
+    "@type": "WebSite",
+    name: SITE_NAME,
+    url: SITE_URL,
+  },
+  {
+    "@context": "https://schema.org",
+    "@type": "Organization",
+    name: SITE_NAME,
+    url: SITE_URL,
+    logo: `${SITE_URL}/ride.webp`,
+  },
+];
 export default function Home() {
   const [trip, setTrip] = useState({ group: "", mood: "" });
   const [data, set] = useState(blank),
@@ -215,6 +236,10 @@ export default function Home() {
   );
   return (
     <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(siteJsonLd) }}
+      />
       <Trek
         contribute={() => open("add")}
         enter={(name, group = "", mood = "") => {
@@ -235,6 +260,9 @@ export default function Home() {
             <a href="#home" onClick={() => B(false)}>
               Home
             </a>
+            <Link href="/districts" onClick={() => B(false)}>
+              Districts
+            </Link>
             <button onClick={() => explore()}>Explore</button>
             <a href="#community" onClick={() => B(false)}>
               Community
@@ -333,16 +361,15 @@ export default function Home() {
             </button>
           )}
           <div className="grid gap-7 md:grid-cols-2 lg:grid-cols-3 mt-8">
-            {filtered.slice(0, limit).map((p) => (
-              <article key={key(p)}>
-                <button
-                  className="card"
-                  onClick={() => {
-                    P(p);
-                    M("place");
-                  }}
-                >
-                  <img src={art(p)} alt="" loading="lazy" />
+            {filtered.slice(0, limit).map((p) => {
+              const isSeeded = !!p.slug;
+              const inner = (
+                <>
+                  <img
+                    src={art(p)}
+                    alt={`${p.name} in ${p.district} — ${p.category} landscape`}
+                    loading="lazy"
+                  />
                   <div className="p-5">
                     <small>
                       {p.district} · {p.category}
@@ -352,10 +379,29 @@ export default function Home() {
                       <ArrowUpRight size={21} />
                     </h3>
                   </div>
-                </button>
-                {mark(p)}
-              </article>
-            ))}
+                </>
+              );
+              return (
+                <article key={key(p)}>
+                  {isSeeded ? (
+                    <Link className="card" href={`/places/${placeSlug(p)}`}>
+                      {inner}
+                    </Link>
+                  ) : (
+                    <button
+                      className="card"
+                      onClick={() => {
+                        P(p);
+                        M("place");
+                      }}
+                    >
+                      {inner}
+                    </button>
+                  )}
+                  {mark(p)}
+                </article>
+              );
+            })}
           </div>
           {!filtered.length && (
             <p>

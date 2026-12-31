@@ -347,13 +347,16 @@
   stroke-dasharray: 400;
   stroke-dashoffset: calc(var(--pencil, 0) * 400);
 }
-.atlas g {
+.atlas g,
+.atlas svg a {
   cursor: pointer;
   font: 600 3.45px "DM Sans";
   pointer-events: bounding-box;
 }
 .atlas g:hover,
-.atlas g:focus {
+.atlas g:focus,
+.atlas svg a:hover,
+.atlas svg a:focus {
   color: var(--pencil-ink);
   text-decoration: underline;
 }
@@ -508,7 +511,8 @@
     margin: 24px 0 0 -6%;
     max-height: none;
   }
-  .atlas g {
+  .atlas g,
+  .atlas svg a {
     font-size: 4px;
   }
   .credit {

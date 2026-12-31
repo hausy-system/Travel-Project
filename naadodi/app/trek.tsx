@@ -17,9 +17,10 @@ import {
   Flag,
   Map as MapIcon,
 } from "lucide-react";
+import Link from "next/link";
 import { groups, moods } from "./trips";
 import outline from "./outline";
-import { districts } from "./places";
+import { districtSlug, districts } from "./places";
 import "./trek.css";
 import "./paper.css";
 
@@ -70,9 +71,14 @@ function Atlas({ enter }: { enter: (name: string) => void }) {
             <option key={d}>{d}</option>
           ))}
         </select>
-        <button className="all" onClick={() => enter("")}>
-          See all places <ArrowRight size={18} />
-        </button>
+        <div className="flex flex-wrap items-center gap-4">
+          <button className="all" onClick={() => enter("")}>
+            See all places <ArrowRight size={18} />
+          </button>
+          <Link className="all" href="/districts">
+            District guides
+          </Link>
+        </div>
       </div>
       <svg viewBox="89 560 168 112" aria-label="Illustrated map of Kerala">
         <defs>
@@ -94,18 +100,10 @@ function Atlas({ enter }: { enter: (name: string) => void }) {
         {pins.map(([d, x, y, a]) => {
           const tx = a < 0 ? x - 13 : x + 14;
           return (
-            <g
+            <a
               key={d}
-              role="button"
-              tabIndex={0}
-              aria-label={d}
-              onKeyDown={(e) => {
-                if (["Enter", " "].includes(e.key)) {
-                  e.preventDefault();
-                  enter(d);
-                }
-              }}
-              onClick={() => enter(d)}
+              href={`/districts/${districtSlug(d)}`}
+              aria-label={`Explore ${d}`}
             >
               <path
                 stroke="currentColor"
@@ -122,7 +120,7 @@ function Atlas({ enter }: { enter: (name: string) => void }) {
               >
                 {d}
               </text>
-            </g>
+            </a>
           );
         })}
       </svg>
