@@ -1,0 +1,333 @@
+#home {
+  --ink: #073f34;
+  --sheet: #f8ebcf;
+  --coal: #093e34;
+  --rust: #bd391e;
+  background: #faeed8;
+}
+#home:before {
+  opacity: 0.18;
+}
+.mast {
+  padding: 22px 5.6vw;
+  align-items: center;
+}
+#home:not(.past-start) .wordmark,
+#home:not(.past-start) .quick {
+  color: #fff6db;
+}
+#home .wordmark svg {
+  color: #f9b839;
+}
+#home .wordmark {
+  font: 600 35px/1 Caveat;
+}
+.quick {
+  position: absolute;
+  left: 22%;
+  display: flex;
+  gap: 2vw;
+  font-size: 15px;
+}
+#home:not(.past-start) .quick button:hover {
+  color: #ffd374;
+}
+#home .skip {
+  background: #073e34;
+}
+#home .view0 {
+  background: #f6e5c8;
+  color: #fff6df;
+  padding: 103px 5.6vw 104px;
+  min-height: max(675px, 100svh);
+  overflow: hidden;
+  position: relative;
+}
+.coast {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: -2;
+}
+.coast path {
+  filter: drop-shadow(5px 6px 7px #41180060);
+}
+.view0:after,
+.companions:after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: url(/grain.svg);
+  opacity: 0.28;
+  mix-blend-mode: multiply;
+  pointer-events: none;
+}
+#home .view0 .passage {
+  width: 45%;
+  z-index: 1;
+}
+#home .view0 .kicker {
+  color: #ffe2ab;
+  font-size: clamp(15px, 1.4vw, 21px);
+}
+#home .view0 h1 {
+  font:
+    400 min(8.3vw, 14.5svh)/1.03 Anton,
+    sans-serif;
+  text-transform: uppercase;
+  letter-spacing: -0.025em;
+  margin: 22px 0 24px;
+}
+#home .view0 h1 i {
+  color: #ffbc3c;
+  font: inherit;
+  letter-spacing: 0.002em;
+}
+#home .view0 p {
+  color: inherit;
+  font-size: clamp(17px, 1.55vw, 24px);
+  max-width: min(30vw, 390px);
+  line-height: 1.4;
+  text-wrap: balance;
+}
+#home .plan {
+  background: #fff5d9;
+  border-radius: 40px;
+  color: var(--ink);
+  padding: 17px 24px;
+  gap: 22px;
+  margin-top: 30px;
+}
+#home .plan:hover {
+  background: #ffbc3c;
+  transform: translateY(-3px);
+}
+#home .turnpage {
+  position: absolute;
+  bottom: 5%;
+  left: 5.6%;
+  color: #fff5d9;
+  font-size: 14px;
+}
+#home .turnpage svg {
+  animation: nudge 2s infinite;
+}
+.collage {
+  width: min(50vw, 79svh);
+  position: absolute;
+  right: 3.4%;
+  top: 52%;
+  transform: translateY(calc(-50% + var(--drift, 0px)));
+  filter: drop-shadow(3px 8px 5px #46210826);
+}
+.collage img {
+  width: 100%;
+}
+#home .landscape:not(.view0) {
+  min-height: 76svh;
+  padding-block: 110px;
+  display: flex;
+  gap: 6%;
+  justify-content: space-between;
+}
+.cut {
+  width: 47%;
+  aspect-ratio: 1;
+  background: center/contain no-repeat;
+  transform: translateY(var(--drift, 0px));
+  filter: drop-shadow(4px 7px 4px #2c241a25);
+}
+.view1 .cut {
+  background-image: url(/spot0.webp);
+}
+.view3 .cut {
+  background-image: url(/spot1.webp);
+  order: 2;
+}
+.view5 .cut {
+  background-image: url(/spot2.webp);
+}
+#home .landscape:not(.view0) h2,
+#home .companions h2,
+#home .atlas h2 {
+  font:
+    400 clamp(44px, 5vw, 84px)/1.08 Anton,
+    sans-serif;
+  letter-spacing: -0.015em;
+  text-transform: uppercase;
+}
+#home h2 i {
+  font: inherit;
+  letter-spacing: inherit;
+  color: #b73d21;
+}
+#home .companions {
+  background: #084537;
+  color: #fff6de;
+  isolation: isolate;
+}
+#home .companions .kicker,
+#home .companions h2 i,
+#home .companions .descend:hover {
+  color: #ffc348;
+}
+#home .companions .descend span {
+  color: #103f33;
+  background: #fff0cf;
+}
+#home .photos button {
+  background: transparent;
+  color: #fff6db;
+  border: 0;
+  transform: none;
+  box-shadow: none;
+  border-radius: 20px;
+  gap: 0;
+}
+#home .photos button:hover,
+#home .photos button[aria-pressed="true"] {
+  outline: 2px solid #ffbc3c;
+  color: #ffbc3c;
+  background: #ffffff0c;
+}
+#home .photos button img {
+  object-fit: contain;
+  aspect-ratio: 1.2;
+  filter: none;
+  transition: transform 0.3s;
+  margin-bottom: 10px;
+}
+#home .photos button:hover img {
+  transform: rotate(-4deg) translateY(-4px);
+}
+#home .photos small {
+  color: #fff6df;
+}
+#home .crossing {
+  bottom: 5%;
+}
+#home .atlas-page {
+  background: #f1dcae;
+}
+.card img,
+.panel img {
+  object-fit: contain;
+  background: #f2dfb9;
+  padding: 12px;
+}
+.card:hover img {
+  transform: scale(1.03);
+}
+@media (max-width: 1100px) {
+  .quick {
+    display: none;
+  }
+  .collage {
+    width: 51vw;
+    right: 2%;
+  }
+}
+@media (max-width: 800px), (max-aspect-ratio: 10/11) {
+  #home .view0 {
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
+    text-align: center;
+    min-height: 100svh;
+    padding: 96px 5vw 36px;
+    gap: 20px;
+  }
+  #home .view0 .passage {
+    width: 100%;
+  }
+  #home .view0 h1 {
+    font-size: clamp(58px, min(14vw, 9.6svh), 100px);
+    margin: 14px auto;
+  }
+  #home .view0 p {
+    margin: auto;
+    font-size: 16px;
+    max-width: 315px;
+  }
+  #home .view0 .kicker {
+    justify-content: center;
+    font-size: 15px;
+  }
+  #home .wordmark {
+    font-size: 27px;
+  }
+  .mast {
+    padding: 18px 5vw;
+  }
+  #home:not(.past-start) .jump {
+    color: #fff6da;
+    text-shadow: none;
+  }
+  #home:not(.past-start) .tools .skip {
+    background: #fff5de;
+    color: #083c32;
+  }
+  #home .plan {
+    margin-top: 18px;
+    padding: 13px 19px;
+  }
+  .coast {
+    display: none;
+  }
+  #home .view0 {
+    background: linear-gradient(
+      168deg,
+      #084537 55%,
+      #bf3c21 55.2% 58%,
+      #ef703c 58.2% 61%,
+      #ebb338 61.2% 64%,
+      #f6e5c8 64.2%
+    );
+  }
+  .collage {
+    position: relative;
+    top: auto;
+    right: auto;
+    transform: none;
+    width: min(81vw, 43svh);
+    margin: auto;
+  }
+  #home .turnpage {
+    position: static;
+    color: var(--ink);
+  }
+  #home .landscape:not(.view0) {
+    flex-direction: column;
+    padding: 96px 7vw 116px;
+    gap: 28px;
+    text-align: left;
+    align-items: flex-start;
+  }
+  #home .landscape .passage,
+  #home .reverse .passage {
+    width: 100%;
+  }
+  .cut {
+    order: 2;
+    width: min(76vw, 410px);
+    margin: auto;
+    transform: none;
+  }
+  #home .landscape:not(.view0) h2,
+  #home .companions h2,
+  #home .atlas h2 {
+    font-size: clamp(38px, 9.4vw, 65px);
+  }
+  #home .photos button img {
+    aspect-ratio: 1;
+  }
+  #home .photos button {
+    padding: 8px 3px 16px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #home .turnpage svg {
+    animation: none;
+  }
+}
