@@ -250,6 +250,27 @@
   z-index: 0;
 }
 
+.pin-toolbar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 10px;
+  align-items: center;
+}
+
+.pin-toolbar .action-btn {
+  white-space: nowrap;
+  justify-content: center;
+}
+
+@media (max-width: 720px) {
+  .pin-toolbar {
+    grid-template-columns: 1fr 1fr;
+  }
+  .pin-toolbar input {
+    grid-column: span 2;
+  }
+}
+
 @media (max-width: 860px) {
   .place-layout {
     grid-template-columns: 1fr;

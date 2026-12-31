@@ -1,6 +1,8 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
+import { getRequestId, isUuid, jsonError, jsonOk, logApiEvent } from "@/lib/http";
 import { revalidatePlacePaths } from "@/lib/revalidate";
 import {
+  checkRateLimit,
   clientFingerprint,
   getClientIp,
   verifyTurnstile,
@@ -13,22 +15,32 @@ export async function POST(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
+  const requestId = getRequestId(req);
   if (!isSupabaseConfigured()) {
-    return NextResponse.json({ detail: "Supabase not configured." }, { status: 503 });
+    return jsonError(503, "DB_UNAVAILABLE", "Supabase not configured.", requestId);
   }
   const { id } = await params;
+  if (!isUuid(id)) {
+    return jsonError(400, "INVALID_ID", "Invalid review ID.", requestId);
+  }
+
   const body = (await req.json().catch(() => ({}))) as {
     reason?: string;
     turnstile_token?: string | null;
   };
   const reason = String(body.reason || "").trim().slice(0, 500);
   if (!reason) {
-    return NextResponse.json({ detail: "Please provide a reason." }, { status: 400 });
+    return jsonError(400, "VALIDATION_ERROR", "Please provide a reason.", requestId);
+  }
+
+  const fpBase = clientFingerprint(req);
+  if (!(await checkRateLimit("reports", fpBase, 10, 300))) {
+    return jsonError(429, "RATE_LIMITED", "Too many reports. Wait a moment.", requestId);
   }
 
   const auth = await getAuthUser(req);
   if (!auth && !(await verifyTurnstile(body.turnstile_token, getClientIp(req)))) {
-    return NextResponse.json({ detail: "Verification failed." }, { status: 403 });
+    return jsonError(403, "TURNSTILE_FAILED", "Verification failed.", requestId);
   }
 
   const db = getSupabaseAdmin();
@@ -38,7 +50,7 @@ export async function POST(
     .eq("id", id)
     .maybeSingle();
   if (!review) {
-    return NextResponse.json({ detail: "Review not found." }, { status: 404 });
+    return jsonError(404, "NOT_FOUND", "Review not found.", requestId);
   }
 
   const fp = clientFingerprint(req, auth?.user.id || "");
@@ -48,6 +60,13 @@ export async function POST(
     reporter_fingerprint: fp,
     reason,
   });
+  if (error && error.code !== "23505") {
+    logApiEvent("error", "report_insert_failed", {
+      request_id: requestId,
+      code: error.code,
+    });
+    return jsonError(500, "DB_ERROR", "Could not submit report.", requestId);
+  }
   const reported = !error;
 
   const { count } = await db
@@ -58,10 +77,7 @@ export async function POST(
 
   let autoHidden = false;
   if ((count || 0) >= AUTO_HIDE_THRESHOLD && review.status === "published") {
-    await db
-      .from("reviews")
-      .update({ status: "hidden_auto" })
-      .eq("id", id);
+    await db.from("reviews").update({ status: "hidden_auto" }).eq("id", id);
     await db.rpc("recompute_place_rating", { p_place_id: review.place_id });
     autoHidden = true;
 
@@ -77,5 +93,5 @@ export async function POST(
     }
   }
 
-  return NextResponse.json({ reported, auto_hidden: autoHidden });
+  return jsonOk({ reported, auto_hidden: autoHidden }, { requestId });
 }

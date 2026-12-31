@@ -10,6 +10,14 @@ export const ALLOWED_IMAGE_TYPES: Record<string, string> = {
 // Browser compresses photos to WebP (< 400 KB typical); hard cap at 2 MB
 export const MAX_DIRECT_UPLOAD_BYTES = 2 * 1024 * 1024;
 
+export function isR2Configured(): boolean {
+  return Boolean(
+    process.env.R2_ENDPOINT_URL &&
+      process.env.R2_ACCESS_KEY_ID &&
+      process.env.R2_SECRET_ACCESS_KEY,
+  );
+}
+
 export function getR2Client(): S3Client {
   const endpoint = process.env.R2_ENDPOINT_URL;
   const accessKeyId = process.env.R2_ACCESS_KEY_ID;

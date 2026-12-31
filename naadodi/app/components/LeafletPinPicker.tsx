@@ -3,8 +3,6 @@
 import { useEffect, useRef } from "react";
 import "leaflet/dist/leaflet.css";
 
-const KERALA_CENTER: [number, number] = [10.45, 76.27];
-
 /**
  * Interactive tap-to-drop-pin Leaflet map for place submissions.
  * Zero Google API key or billing account required.
@@ -30,12 +28,20 @@ export default function LeafletPinPicker({
 
     import("leaflet").then((L) => {
       if (cancelled || !containerRef.current || mapRef.current) return;
-      const start: [number, number] =
-        lat !== null && lng !== null ? [lat, lng] : KERALA_CENTER;
-      const zoom = lat !== null && lng !== null ? 13 : 7;
-
-      const map = L.map(containerRef.current).setView(start, zoom);
+      const map = L.map(containerRef.current, { minZoom: 6 });
       mapRef.current = map;
+      if (lat !== null && lng !== null) {
+        map.setView([lat, lng], 13);
+      } else {
+        map.fitBounds(
+          [
+            [8.15, 74.85],
+            [12.85, 77.45],
+          ],
+          { padding: [12, 12] },
+        );
+      }
+      requestAnimationFrame(() => map.invalidateSize());
 
       L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
         maxZoom: 19,

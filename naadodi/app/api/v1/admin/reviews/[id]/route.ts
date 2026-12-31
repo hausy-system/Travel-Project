@@ -1,16 +1,24 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
+import { getRequestId, isUuid, jsonError, jsonOk, logApiEvent } from "@/lib/http";
 import { revalidatePlacePaths } from "@/lib/revalidate";
-import { getAuthUser, getSupabaseAdmin } from "@/lib/supabase";
+import { getAuthUser, getSupabaseAdmin, isSupabaseConfigured } from "@/lib/supabase";
 
 export async function PATCH(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
+  const requestId = getRequestId(req);
+  if (!isSupabaseConfigured()) {
+    return jsonError(503, "DB_UNAVAILABLE", "Supabase not configured.", requestId);
+  }
   const auth = await getAuthUser(req);
   if (!auth || auth.role !== "admin") {
-    return NextResponse.json({ detail: "Admin role required." }, { status: 403 });
+    return jsonError(403, "FORBIDDEN", "Admin role required.", requestId);
   }
   const { id } = await params;
+  if (!isUuid(id)) {
+    return jsonError(400, "INVALID_ID", "Invalid review ID.", requestId);
+  }
   const body = (await req.json().catch(() => null)) as {
     status?: string;
     reason?: string;
@@ -18,7 +26,7 @@ export async function PATCH(
 
   const status = String(body?.status || "");
   if (!["published", "hidden_admin", "rejected"].includes(status)) {
-    return NextResponse.json({ detail: "Invalid review status." }, { status: 400 });
+    return jsonError(400, "INVALID_STATUS", "Invalid review status.", requestId);
   }
 
   const db = getSupabaseAdmin();
@@ -28,10 +36,18 @@ export async function PATCH(
     .eq("id", id)
     .maybeSingle();
   if (!review) {
-    return NextResponse.json({ detail: "Review not found." }, { status: 404 });
+    return jsonError(404, "NOT_FOUND", "Review not found.", requestId);
   }
 
-  await db.from("reviews").update({ status }).eq("id", id);
+  const { error: updateErr } = await db.from("reviews").update({ status }).eq("id", id);
+  if (updateErr) {
+    logApiEvent("error", "admin_review_mod_failed", {
+      request_id: requestId,
+      code: updateErr.code,
+    });
+    return jsonError(500, "DB_ERROR", "Could not update review.", requestId);
+  }
+
   if (status === "published") {
     await db.from("review_photos").update({ is_published: true }).eq("review_id", id);
   }
@@ -40,7 +56,7 @@ export async function PATCH(
     target_id: id,
     admin_id: auth.user.id,
     action: status,
-    reason: String(body?.reason || "").trim(),
+    reason: String(body?.reason || "").trim().slice(0, 500),
   });
   await db.rpc("recompute_place_rating", { p_place_id: review.place_id });
 
@@ -55,5 +71,5 @@ export async function PATCH(
     });
   }
 
-  return NextResponse.json({ id, status });
+  return jsonOk({ id, status }, { requestId });
 }

@@ -79,6 +79,8 @@ create index if not exists idx_places_discovery
 create index if not exists idx_places_location on public.places using gist (location);
 create index if not exists idx_places_name_trgm on public.places using gin (name gin_trgm_ops);
 create index if not exists idx_places_name_norm on public.places (name_normalized);
+create unique index if not exists uq_places_contributor_idem
+  on public.places (contributor_id, idempotency_key) where idempotency_key <> '';
 
 create table if not exists public.place_photos (
   id bigserial primary key,
@@ -122,6 +124,8 @@ create table if not exists public.reviews (
 );
 create index if not exists idx_reviews_place_status
   on public.reviews (place_id, status, created_at desc);
+create unique index if not exists uq_reviews_place_idem
+  on public.reviews (place_id, idempotency_key) where idempotency_key <> '';
 
 create table if not exists public.review_photos (
   id bigserial primary key,
@@ -271,6 +275,71 @@ as $$
     and p.status = 'approved'
     and p.deleted_at is null
   limit 1;
+$$;
+
+create or replace function public.get_top_contributors(p_limit integer default 10)
+returns table (
+  id uuid,
+  public_name varchar,
+  home_district varchar,
+  approved_count bigint
+)
+language sql
+stable
+as $$
+  select
+    pr.id,
+    pr.public_name,
+    d.name as home_district,
+    count(p.id) as approved_count
+  from public.places p
+  join public.profiles pr on pr.id = p.contributor_id
+  left join public.districts d on d.id = pr.home_district_id
+  where p.status = 'approved' and p.deleted_at is null
+  group by pr.id, pr.public_name, d.name
+  order by approved_count desc, pr.public_name asc
+  limit greatest(1, least(p_limit, 50));
+$$;
+
+create or replace function public.get_pending_submissions_with_coords(p_limit integer default 50)
+returns table (
+  id uuid,
+  name varchar,
+  name_normalized varchar,
+  slug varchar,
+  locality varchar,
+  description text,
+  district_name varchar,
+  category_name varchar,
+  contributor_name varchar,
+  lat double precision,
+  lng double precision,
+  created_at timestamptz
+)
+language sql
+stable
+security definer
+as $$
+  select
+    p.id,
+    p.name,
+    p.name_normalized,
+    p.slug,
+    p.locality,
+    p.description,
+    d.name as district_name,
+    c.name as category_name,
+    pr.public_name as contributor_name,
+    st_y(p.location::geometry) as lat,
+    st_x(p.location::geometry) as lng,
+    p.created_at
+  from public.places p
+  join public.districts d on d.id = p.district_id
+  join public.categories c on c.id = p.category_id
+  join public.profiles pr on pr.id = p.contributor_id
+  where p.status = 'pending' and p.deleted_at is null
+  order by p.created_at asc, p.id asc
+  limit greatest(1, least(p_limit, 100));
 $$;
 
 -- 9. Row-Level Security (RLS)

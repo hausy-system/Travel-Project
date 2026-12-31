@@ -1,30 +1,40 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
+import { getRequestId, isUuid, jsonError, jsonOk, logApiEvent } from "@/lib/http";
 import { revalidatePlacePaths } from "@/lib/revalidate";
-import { getAuthUser, getSupabaseAdmin } from "@/lib/supabase";
+import { getAuthUser, getSupabaseAdmin, isSupabaseConfigured } from "@/lib/supabase";
 
 export async function POST(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
+  const requestId = getRequestId(req);
+  if (!isSupabaseConfigured()) {
+    return jsonError(503, "DB_UNAVAILABLE", "Supabase not configured.", requestId);
+  }
   const auth = await getAuthUser(req);
   if (!auth || auth.role !== "admin") {
-    return NextResponse.json({ detail: "Admin role required." }, { status: 403 });
+    return jsonError(403, "FORBIDDEN", "Admin role required.", requestId);
   }
   const { id } = await params;
+  if (!isUuid(id)) {
+    return jsonError(400, "INVALID_ID", "Invalid submission ID.", requestId);
+  }
   const body = (await req.json().catch(() => null)) as {
     action?: string;
     reason?: string;
   } | null;
 
   const action = String(body?.action || "");
-  const reason = String(body?.reason || "").trim();
+  const reason = String(body?.reason || "").trim().slice(0, 500);
   if (!["approve", "request_changes", "reject"].includes(action)) {
-    return NextResponse.json({ detail: "Invalid action." }, { status: 400 });
+    return jsonError(400, "INVALID_ACTION", "Invalid action.", requestId);
   }
   if (action !== "approve" && !reason) {
-    return NextResponse.json(
-      { detail: "A reason is required for change requests or rejections." },
-      { status: 400 },
+    return jsonError(
+      400,
+      "REASON_REQUIRED",
+      "A reason is required for change requests or rejections.",
+      requestId,
     );
   }
 
@@ -35,7 +45,7 @@ export async function POST(
     .eq("id", id)
     .maybeSingle();
   if (!place) {
-    return NextResponse.json({ detail: "Submission not found." }, { status: 404 });
+    return jsonError(404, "NOT_FOUND", "Submission not found.", requestId);
   }
 
   const nextStatus =
@@ -45,7 +55,7 @@ export async function POST(
         ? "changes_requested"
         : "rejected";
 
-  await db
+  const { error: updateErr } = await db
     .from("places")
     .update({
       status: nextStatus,
@@ -55,6 +65,14 @@ export async function POST(
       updated_at: new Date().toISOString(),
     })
     .eq("id", id);
+
+  if (updateErr) {
+    logApiEvent("error", "admin_decision_failed", {
+      request_id: requestId,
+      code: updateErr.code,
+    });
+    return jsonError(500, "DB_ERROR", "Could not update submission.", requestId);
+  }
 
   if (action === "approve") {
     await db
@@ -86,5 +104,5 @@ export async function POST(
     categorySlug: c?.slug,
   });
 
-  return NextResponse.json({ id, status: nextStatus });
+  return jsonOk({ id, status: nextStatus }, { requestId });
 }

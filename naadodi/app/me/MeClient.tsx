@@ -77,6 +77,11 @@ export default function MeClient() {
           <code>.env.local</code>) to enable Google sign-in, synced favourites, and
           submission tracking.
         </p>
+        <div className="action-bar">
+          <Link className="pill small" href="/submit">
+            Preview Add a place
+          </Link>
+        </div>
       </div>
     );
   }
@@ -88,9 +93,14 @@ export default function MeClient() {
         <p className="muted mb-4">
           Save favourites and track pending or approved places you share.
         </p>
-        <button className="pill small" onClick={signInGoogle}>
-          Sign in with Google
-        </button>
+        <div className="action-bar">
+          <button className="pill small" onClick={signInGoogle}>
+            Sign in with Google
+          </button>
+          <Link className="action-btn" href="/submit">
+            Add a place
+          </Link>
+        </div>
       </div>
     );
   }

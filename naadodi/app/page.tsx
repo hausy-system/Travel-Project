@@ -241,7 +241,6 @@ export default function Home() {
         dangerouslySetInnerHTML={{ __html: JSON.stringify(siteJsonLd) }}
       />
       <Trek
-        contribute={() => open("add")}
         enter={(name, group = "", mood = "") => {
           explore();
           if (mood === "Waterfall guide") {
@@ -278,10 +277,10 @@ export default function Home() {
               <span>Saved</span>
               {data.saved.length || ""}
             </button>
-            <button className="pill small" onClick={() => open("add")}>
+            <Link className="pill small" href="/submit">
               <Plus size={17} />
               Add a place
-            </button>
+            </Link>
             <button
               className="mobile"
               aria-label="Menu"
@@ -425,9 +424,9 @@ export default function Home() {
               </div>
               <h2>Know a hidden spot?</h2>
               <p>Tell us about a place close to your heart.</p>
-              <button className="pill mt-6" onClick={() => open("add")}>
+              <Link className="pill mt-6" href="/submit">
                 Add a place <Plus size={18} />
-              </button>
+              </Link>
             </div>
             <div>
               <h3>Top contributors</h3>

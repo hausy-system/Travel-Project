@@ -1,7 +1,13 @@
 import Link from "next/link";
 import { Compass, ArrowLeft } from "lucide-react";
 
-export default function SubHeader({ backHref = "/", backLabel = "Home" }: { backHref?: string; backLabel?: string }) {
+export default function SubHeader({
+  backHref = "/",
+  backLabel = "Home",
+}: {
+  backHref?: string;
+  backLabel?: string;
+}) {
   return (
     <header className="sub-header">
       <div className="wrap flex items-center justify-between">
@@ -12,7 +18,7 @@ export default function SubHeader({ backHref = "/", backLabel = "Home" }: { back
         <nav aria-label="Primary">
           <Link href="/districts">All 14 districts</Link>
           <Link href="/#explore">Field guide</Link>
-          <Link href="/#community">Community</Link>
+          <Link href="/submit">Add a place</Link>
         </nav>
         <Link className="pill small" href={backHref}>
           <ArrowLeft size={16} />

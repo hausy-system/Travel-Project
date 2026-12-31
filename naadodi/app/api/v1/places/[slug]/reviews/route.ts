@@ -1,4 +1,5 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
+import { getRequestId, isUuid, jsonError, jsonOk, logApiEvent } from "@/lib/http";
 import { revalidatePlacePaths } from "@/lib/revalidate";
 import {
   checkRateLimit,
@@ -13,9 +14,10 @@ export async function GET(
   req: NextRequest,
   { params }: { params: Promise<{ slug: string }> },
 ) {
+  const requestId = getRequestId(req);
   const { slug } = await params;
   if (!isSupabaseConfigured()) {
-    return NextResponse.json([]);
+    return jsonOk([], { requestId });
   }
 
   const page = Math.max(1, Number(new URL(req.url).searchParams.get("page") || 1));
@@ -28,9 +30,10 @@ export async function GET(
     .select("id")
     .eq("slug", slug)
     .eq("status", "approved")
+    .is("deleted_at", null)
     .maybeSingle();
   if (!place) {
-    return NextResponse.json({ detail: "Place not found." }, { status: 404 });
+    return jsonError(404, "NOT_FOUND", "Place not found.", requestId);
   }
 
   const { data: rows, error } = await db
@@ -44,10 +47,14 @@ export async function GET(
     .range(from, from + size - 1);
 
   if (error) {
-    return NextResponse.json({ detail: error.message }, { status: 500 });
+    logApiEvent("error", "reviews_list_failed", {
+      request_id: requestId,
+      code: error.code,
+    });
+    return jsonError(500, "DB_ERROR", "Could not load reviews.", requestId);
   }
 
-  return NextResponse.json(
+  return jsonOk(
     (rows || []).map((r) => ({
       id: r.id,
       display_name: r.display_name,
@@ -65,6 +72,7 @@ export async function GET(
         .map((ph: { public_url: string }) => ({ url: ph.public_url })),
       created_at: r.created_at,
     })),
+    { requestId },
   );
 }
 
@@ -72,10 +80,13 @@ export async function POST(
   req: NextRequest,
   { params }: { params: Promise<{ slug: string }> },
 ) {
+  const requestId = getRequestId(req);
   if (!isSupabaseConfigured()) {
-    return NextResponse.json(
-      { detail: "Supabase is not configured on this environment." },
-      { status: 503 },
+    return jsonError(
+      503,
+      "DB_UNAVAILABLE",
+      "Supabase is not configured on this environment.",
+      requestId,
     );
   }
 
@@ -92,7 +103,7 @@ export async function POST(
   } | null;
 
   if (!body) {
-    return NextResponse.json({ detail: "Invalid JSON body." }, { status: 400 });
+    return jsonError(400, "INVALID_JSON", "Invalid JSON body.", requestId);
   }
 
   const displayName = String(body.display_name || "").trim().slice(0, 60);
@@ -100,34 +111,44 @@ export async function POST(
   const text = String(body.body || "").trim().slice(0, 1500);
   const tips = String(body.tips || "").trim().slice(0, 400);
   const rating = Number(body.rating);
-  const uploadIds = Array.isArray(body.upload_ids) ? body.upload_ids : [];
+  const uploadIds = Array.isArray(body.upload_ids)
+    ? body.upload_ids.filter((id) => typeof id === "string" && isUuid(id)).slice(0, 5)
+    : [];
 
   if (!displayName || !hometown || !text) {
-    return NextResponse.json(
-      { detail: "Name, hometown, and review text are required." },
-      { status: 400 },
+    return jsonError(
+      400,
+      "VALIDATION_ERROR",
+      "Name, hometown, and review text are required.",
+      requestId,
     );
   }
   if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
-    return NextResponse.json(
-      { detail: "Rating must be between 1 and 5." },
-      { status: 400 },
+    return jsonError(
+      400,
+      "INVALID_RATING",
+      "Rating must be between 1 and 5.",
+      requestId,
     );
   }
 
   const fp = clientFingerprint(req);
   if (!(await checkRateLimit("reviews", fp, 5, 300))) {
-    return NextResponse.json(
-      { detail: "Too many reviews submitted. Please wait." },
-      { status: 429 },
+    return jsonError(
+      429,
+      "RATE_LIMITED",
+      "Too many reviews submitted. Please wait.",
+      requestId,
     );
   }
 
   const auth = await getAuthUser(req);
   if (!auth && !(await verifyTurnstile(body.turnstile_token, getClientIp(req)))) {
-    return NextResponse.json(
-      { detail: "Verification failed. Please retry." },
-      { status: 403 },
+    return jsonError(
+      403,
+      "TURNSTILE_FAILED",
+      "Verification failed. Please retry.",
+      requestId,
     );
   }
 
@@ -137,12 +158,13 @@ export async function POST(
     .select("id, slug, districts(slug), categories(slug)")
     .eq("slug", slug)
     .eq("status", "approved")
+    .is("deleted_at", null)
     .maybeSingle();
   if (!place) {
-    return NextResponse.json({ detail: "Place not found." }, { status: 404 });
+    return jsonError(404, "NOT_FOUND", "Place not found.", requestId);
   }
 
-  const idemKey = req.headers.get("idempotency-key") || "";
+  const idemKey = (req.headers.get("idempotency-key") || "").slice(0, 80);
   if (idemKey) {
     const { data: existing } = await db
       .from("reviews")
@@ -150,7 +172,7 @@ export async function POST(
       .eq("place_id", place.id)
       .eq("idempotency_key", idemKey)
       .maybeSingle();
-    if (existing) return NextResponse.json(existing);
+    if (existing) return jsonOk(existing, { requestId });
   }
 
   const triage = triageReviewText(text, tips, uploadIds.length > 0);
@@ -176,18 +198,26 @@ export async function POST(
     .single();
 
   if (error || !inserted) {
-    return NextResponse.json(
-      { detail: error?.message || "Could not save review." },
-      { status: 500 },
-    );
+    logApiEvent("error", "review_insert_failed", {
+      request_id: requestId,
+      code: error?.code,
+    });
+    return jsonError(500, "DB_ERROR", "Could not save review.", requestId);
   }
 
   if (uploadIds.length > 0) {
-    const { data: uploads } = await db
+    // Ownership check prevents attaching another visitor's quarantined upload ID
+    let uploadQuery = db
       .from("pending_uploads")
       .select("id, public_url")
       .in("id", uploadIds)
-      .eq("purpose", "review");
+      .eq("purpose", "review")
+      .eq("status", "quarantined");
+    uploadQuery = auth
+      ? uploadQuery.eq("uploader_id", auth.user.id)
+      : uploadQuery.eq("anon_hash", fp);
+
+    const { data: uploads } = await uploadQuery;
     if (uploads?.length) {
       await db.from("review_photos").insert(
         uploads.map((u) => ({
@@ -214,5 +244,5 @@ export async function POST(
     });
   }
 
-  return NextResponse.json(inserted, { status: 201 });
+  return jsonOk(inserted, { status: 201, requestId });
 }

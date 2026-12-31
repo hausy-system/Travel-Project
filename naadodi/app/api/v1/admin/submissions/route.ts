@@ -1,43 +1,75 @@
-import { NextRequest, NextResponse } from "next/server";
-import { getAuthUser, getSupabaseAdmin } from "@/lib/supabase";
+import { NextRequest } from "next/server";
+import { getRequestId, jsonError, jsonOk, logApiEvent } from "@/lib/http";
+import { getAuthUser, getSupabaseAdmin, isSupabaseConfigured } from "@/lib/supabase";
+
+type PendingRow = {
+  id: string;
+  name: string;
+  name_normalized: string;
+  slug: string;
+  locality: string;
+  description: string;
+  district_name: string;
+  category_name: string;
+  contributor_name: string;
+  lat: number;
+  lng: number;
+  created_at: string;
+};
 
 export async function GET(req: NextRequest) {
+  const requestId = getRequestId(req);
+  if (!isSupabaseConfigured()) {
+    return jsonError(503, "DB_UNAVAILABLE", "Supabase not configured.", requestId);
+  }
   const auth = await getAuthUser(req);
   if (!auth || auth.role !== "admin") {
-    return NextResponse.json({ detail: "Admin role required." }, { status: 403 });
+    return jsonError(403, "FORBIDDEN", "Admin role required.", requestId);
   }
 
   const db = getSupabaseAdmin();
-  const { data: places, error } = await db
-    .from("places")
-    .select(
-      "id, name, slug, locality, description, status, created_at, districts(name), categories(name), profiles(public_name)",
-    )
-    .eq("status", "pending")
-    .is("deleted_at", null)
-    .order("created_at", { ascending: true })
-    .limit(50);
+  const { data: rows, error } = await db.rpc(
+    "get_pending_submissions_with_coords",
+    { p_limit: 50 },
+  );
 
   if (error) {
-    return NextResponse.json({ detail: error.message }, { status: 500 });
+    logApiEvent("error", "admin_queue_failed", {
+      request_id: requestId,
+      code: error.code,
+    });
+    return jsonError(500, "DB_ERROR", "Could not load moderation queue.", requestId);
   }
 
-  return NextResponse.json(
-    (places || []).map((p) => {
-      const d = Array.isArray(p.districts) ? p.districts[0] : p.districts;
-      const c = Array.isArray(p.categories) ? p.categories[0] : p.categories;
-      const contrib = Array.isArray(p.profiles) ? p.profiles[0] : p.profiles;
+  const pending = (Array.isArray(rows) ? rows : []) as PendingRow[];
+
+  // Enrich each pending item in parallel with 200 m + trigram/normalized duplicates
+  const enriched = await Promise.all(
+    pending.map(async (p) => {
+      const { data: dupes } = await db.rpc("find_possible_duplicates", {
+        p_name: p.name,
+        p_name_norm: p.name_normalized,
+        p_lng: p.lng,
+        p_lat: p.lat,
+        p_exclude_id: p.id,
+        p_radius_meters: 200,
+      });
       return {
         id: p.id,
         name: p.name,
         slug: p.slug,
-        district: d?.name || "",
-        category: c?.name || "",
+        district: p.district_name,
+        category: p.category_name,
         locality: p.locality,
         description: p.description,
-        contributor: contrib?.public_name || "Member",
+        contributor: p.contributor_name,
+        lat: p.lat,
+        lng: p.lng,
         created_at: p.created_at,
+        possible_duplicates: Array.isArray(dupes) ? dupes : [],
       };
     }),
   );
+
+  return jsonOk(enriched, { requestId });
 }

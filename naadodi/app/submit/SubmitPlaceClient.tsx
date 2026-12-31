@@ -2,6 +2,7 @@
 
 import { FormEvent, useEffect, useState } from "react";
 import Link from "next/link";
+import { LocateFixed, Link2 } from "lucide-react";
 import { categories, categorySlug, districtSlug, districts } from "../places";
 import {
   buildDirectionsUrl,
@@ -20,17 +21,88 @@ export default function SubmitPlaceClient() {
   const [lat, setLat] = useState<number | null>(null);
   const [lng, setLng] = useState<number | null>(null);
   const [mapNote, setMapNote] = useState("");
+  const [locating, setLocating] = useState(false);
   const [photo, setPhoto] = useState<File | null>(null);
   const [statusMsg, setStatusMsg] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
   const [busy, setBusy] = useState(false);
 
+  function fetchCurrentLocation(auto = false) {
+    if (typeof navigator === "undefined" || !("geolocation" in navigator)) {
+      if (!auto) setErrorMsg("Location access is not supported in this browser.");
+      return;
+    }
+    setLocating(true);
+    if (!auto) {
+      setErrorMsg("");
+      setMapNote("Fetching your current GPS location...");
+    }
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const nextLat = Number(pos.coords.latitude.toFixed(6));
+        const nextLng = Number(pos.coords.longitude.toFixed(6));
+        const accuracy = Math.round(pos.coords.accuracy || 0);
+        setLocating(false);
+        setLat(nextLat);
+        setLng(nextLng);
+        setMapsInput(`${nextLat}, ${nextLng}`);
+        const inKerala = isInKeralaBounds(nextLat, nextLng);
+        const accuracyNote = accuracy ? ` (±${accuracy} m)` : "";
+        if (!inKerala) {
+          setMapNote(
+            `${auto ? "Location auto-fetched" : "Location fetched"}: ${nextLat.toFixed(5)}, ${nextLng.toFixed(5)}${accuracyNote} — looks outside Kerala, so adjust the pin if submitting another spot.`,
+          );
+        } else if (accuracy > 200) {
+          setMapNote(
+            `${auto ? "Location auto-fetched" : "Location fetched"}: ${nextLat.toFixed(5)}, ${nextLng.toFixed(5)}${accuracyNote}. Low accuracy — tap the map to fine-tune the exact spot.`,
+          );
+        } else {
+          setMapNote(
+            `${auto ? "Location auto-fetched" : "Location fetched"}: ${nextLat.toFixed(5)}, ${nextLng.toFixed(5)}${accuracyNote}.`,
+          );
+        }
+      },
+      (err) => {
+        setLocating(false);
+        if (auto) return;
+        if (err.code === err.PERMISSION_DENIED) {
+          setErrorMsg(
+            "Location permission denied. Allow location access in your browser, paste a Google Maps link, or tap the map.",
+          );
+        } else if (err.code === err.TIMEOUT) {
+          setErrorMsg(
+            "GPS timed out. Step outdoors or tap the map to drop the pin.",
+          );
+        } else {
+          setErrorMsg(
+            "Could not detect your location. Paste a Google Maps link or tap the map.",
+          );
+        }
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 },
+    );
+  }
+
   useEffect(() => {
     const sb = getSupabaseBrowser();
-    if (!sb) return;
-    sb.auth.getSession().then(({ data }) => {
-      setToken(data.session?.access_token || null);
-    });
+    if (sb) {
+      sb.auth.getSession().then(({ data }) => {
+        setToken(data.session?.access_token || null);
+      });
+    }
+    // Auto-fetch silently when the user has already granted location permission
+    if (typeof navigator !== "undefined" && navigator.permissions?.query) {
+      navigator.permissions
+        .query({ name: "geolocation" as PermissionName })
+        .then((perm) => {
+          if (perm.state === "granted") {
+            fetchCurrentLocation(true);
+          }
+        })
+        .catch(() => {
+          // Permissions API unsupported — user can tap "Use my location"
+        });
+    }
   }, []);
 
   async function extractFromMapsLink() {
@@ -201,9 +273,9 @@ export default function SubmitPlaceClient() {
       <div className="facts-card">
         <h2>Location pin</h2>
         <p className="muted mb-3">
-          Copy a pin link from Google Maps (even short <code>maps.app.goo.gl</code> links) or tap directly on the map.
+          Copy a pin link from Google Maps (even short <code>maps.app.goo.gl</code> links), fetch your current GPS location (auto-fills if permission is already allowed), or tap directly on the map.
         </p>
-        <div className="form-row">
+        <div className="pin-toolbar">
           <input
             value={mapsInput}
             onChange={(e) => setMapsInput(e.target.value)}
@@ -215,7 +287,16 @@ export default function SubmitPlaceClient() {
             className="action-btn"
             onClick={extractFromMapsLink}
           >
-            Extract pin
+            <Link2 size={16} /> Extract pin
+          </button>
+          <button
+            type="button"
+            className="action-btn"
+            disabled={locating}
+            onClick={() => fetchCurrentLocation(false)}
+          >
+            <LocateFixed size={16} />{" "}
+            {locating ? "Locating..." : "Use my location"}
           </button>
         </div>
         {mapNote && <p className="muted mt-2">{mapNote}</p>}

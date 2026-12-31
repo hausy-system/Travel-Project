@@ -200,10 +200,8 @@ function PaperCoast() {
 }
 export default function Trek({
   enter,
-  contribute,
 }: {
   enter: (district: string, group?: string, mood?: string) => void;
-  contribute: () => void;
 }) {
   const [group, G] = useState(""),
     [mood, V] = useState("");
@@ -335,7 +333,7 @@ export default function Trek({
           <div className="quick">
             <button onClick={() => go(2)}>Plan a trip</button>
             <button onClick={() => go(4)}>Districts</button>
-            <button onClick={contribute}>Add a place</button>
+            <Link href="/submit">Add a place</Link>
           </div>
           <div className="tools">
             <button
@@ -547,9 +545,9 @@ export default function Trek({
             cricket. Share a public place you’d take a friend.
           </p>
           <div className="actionsA">
-            <button className="skip" onClick={contribute}>
+            <Link className="skip" href="/submit">
               Add a place <Feather size={18} />
-            </button>
+            </Link>
             <button onClick={() => suggest()}>
               Explore Kerala <ArrowDown size={16} />
             </button>

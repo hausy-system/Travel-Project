@@ -4,6 +4,15 @@ import { useEffect, useState } from "react";
 import { getSupabaseBrowser } from "@/lib/supabase-browser";
 import { apiFetch } from "../api";
 
+type DuplicateHint = {
+  id: string;
+  name: string;
+  slug: string;
+  district_name: string;
+  status: string;
+  similarity: number;
+};
+
 type PendingPlace = {
   id: string;
   name: string;
@@ -14,6 +23,7 @@ type PendingPlace = {
   description: string;
   contributor: string;
   created_at: string;
+  possible_duplicates?: DuplicateHint[];
 };
 
 export default function AdminClient() {
@@ -97,6 +107,17 @@ export default function AdminClient() {
               {item.locality}, {item.district} · {item.category} · by {item.contributor}
             </p>
             <p className="mt-3">{item.description}</p>
+            {item.possible_duplicates && item.possible_duplicates.length > 0 && (
+              <p className="tips" role="alert">
+                <strong>Possible duplicate within 200 m:</strong>{" "}
+                {item.possible_duplicates
+                  .map(
+                    (d) =>
+                      `${d.name} (${d.status}, sim ${Math.round(d.similarity * 100)}%)`,
+                  )
+                  .join(" · ")}
+              </p>
+            )}
             <div className="action-bar">
               <button className="pill small" onClick={() => decide(item.id, "approve")}>
                 Approve

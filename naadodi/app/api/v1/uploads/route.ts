@@ -1,9 +1,11 @@
 import crypto from "node:crypto";
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
+import { getRequestId, jsonError, jsonOk, logApiEvent } from "@/lib/http";
 import {
   ALLOWED_IMAGE_TYPES,
   MAX_DIRECT_UPLOAD_BYTES,
   createPresignedUploadUrl,
+  isR2Configured,
 } from "@/lib/r2";
 import {
   checkRateLimit,
@@ -14,10 +16,13 @@ import {
 import { getAuthUser, getSupabaseAdmin, isSupabaseConfigured } from "@/lib/supabase";
 
 export async function POST(req: NextRequest) {
-  if (!isSupabaseConfigured()) {
-    return NextResponse.json(
-      { detail: "Supabase/R2 are not configured yet." },
-      { status: 503 },
+  const requestId = getRequestId(req);
+  if (!isSupabaseConfigured() || !isR2Configured()) {
+    return jsonError(
+      503,
+      "STORAGE_UNAVAILABLE",
+      "Supabase or Cloudflare R2 is not configured yet.",
+      requestId,
     );
   }
 
@@ -29,31 +34,35 @@ export async function POST(req: NextRequest) {
   } | null;
 
   if (!body || !["place", "review"].includes(String(body.purpose))) {
-    return NextResponse.json({ detail: "Invalid upload purpose." }, { status: 400 });
+    return jsonError(400, "INVALID_PURPOSE", "Invalid upload purpose.", requestId);
   }
   const contentType = String(body.content_type || "");
   const ext = ALLOWED_IMAGE_TYPES[contentType];
   if (!ext) {
-    return NextResponse.json(
-      { detail: "Upload a compressed WebP, JPEG, or PNG image." },
-      { status: 400 },
+    return jsonError(
+      400,
+      "UNSUPPORTED_FORMAT",
+      "Upload a compressed WebP, JPEG, or PNG image.",
+      requestId,
     );
   }
   const byteSize = Number(body.byte_size || 0);
-  if (byteSize <= 0 || byteSize > MAX_DIRECT_UPLOAD_BYTES) {
-    return NextResponse.json(
-      { detail: "Compressed photo must be under 2 MB." },
-      { status: 400 },
+  if (!Number.isFinite(byteSize) || byteSize <= 0 || byteSize > MAX_DIRECT_UPLOAD_BYTES) {
+    return jsonError(
+      400,
+      "FILE_TOO_LARGE",
+      "Compressed photo must be under 2 MB.",
+      requestId,
     );
   }
 
   const fp = clientFingerprint(req);
   if (!(await checkRateLimit("uploads", fp, 10, 300))) {
-    return NextResponse.json({ detail: "Too many uploads. Wait a moment." }, { status: 429 });
+    return jsonError(429, "RATE_LIMITED", "Too many uploads. Wait a moment.", requestId);
   }
   const auth = await getAuthUser(req);
   if (!auth && !(await verifyTurnstile(body.turnstile_token, getClientIp(req)))) {
-    return NextResponse.json({ detail: "Verification failed." }, { status: 403 });
+    return jsonError(403, "TURNSTILE_FAILED", "Verification failed.", requestId);
   }
 
   const objectKey = `uploads/${body.purpose}/${crypto.randomUUID()}.${ext}`;
@@ -79,16 +88,20 @@ export async function POST(req: NextRequest) {
     .single();
 
   if (error || !upload) {
-    return NextResponse.json(
-      { detail: error?.message || "Could not record upload." },
-      { status: 500 },
-    );
+    logApiEvent("error", "upload_insert_failed", {
+      request_id: requestId,
+      code: error?.code,
+    });
+    return jsonError(500, "DB_ERROR", "Could not record upload.", requestId);
   }
 
-  return NextResponse.json({
-    upload_id: upload.id,
-    upload_url: uploadUrl,
-    public_url: publicUrl,
-    method: "PUT",
-  });
+  return jsonOk(
+    {
+      upload_id: upload.id,
+      upload_url: uploadUrl,
+      public_url: publicUrl,
+      method: "PUT",
+    },
+    { status: 201, requestId },
+  );
 }

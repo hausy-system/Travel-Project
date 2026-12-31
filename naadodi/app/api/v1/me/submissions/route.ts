@@ -1,11 +1,17 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
 import { normalizeKeralaName, slugify } from "@/app/places";
-import { getAuthUser, getSupabaseAdmin } from "@/lib/supabase";
+import { getRequestId, isUuid, jsonError, jsonOk, logApiEvent } from "@/lib/http";
+import { checkRateLimit } from "@/lib/security";
+import { getAuthUser, getSupabaseAdmin, isSupabaseConfigured } from "@/lib/supabase";
 
 export async function GET(req: NextRequest) {
+  const requestId = getRequestId(req);
+  if (!isSupabaseConfigured()) {
+    return jsonError(503, "DB_UNAVAILABLE", "Supabase not configured.", requestId);
+  }
   const auth = await getAuthUser(req);
   if (!auth) {
-    return NextResponse.json({ detail: "Sign in required." }, { status: 401 });
+    return jsonError(401, "UNAUTHORIZED", "Sign in required.", requestId);
   }
   const db = getSupabaseAdmin();
   const { data, error } = await db
@@ -16,10 +22,14 @@ export async function GET(req: NextRequest) {
     .order("updated_at", { ascending: false });
 
   if (error) {
-    return NextResponse.json({ detail: error.message }, { status: 500 });
+    logApiEvent("error", "my_submissions_list_failed", {
+      request_id: requestId,
+      code: error.code,
+    });
+    return jsonError(500, "DB_ERROR", "Could not load submissions.", requestId);
   }
 
-  return NextResponse.json(
+  return jsonOk(
     (data || []).map((p) => {
       const d = Array.isArray(p.districts) ? p.districts[0] : p.districts;
       const c = Array.isArray(p.categories) ? p.categories[0] : p.categories;
@@ -33,14 +43,29 @@ export async function GET(req: NextRequest) {
         updated_at: p.updated_at,
       };
     }),
+    { requestId },
   );
 }
 
 export async function POST(req: NextRequest) {
+  const requestId = getRequestId(req);
+  if (!isSupabaseConfigured()) {
+    return jsonError(503, "DB_UNAVAILABLE", "Supabase not configured.", requestId);
+  }
   const auth = await getAuthUser(req);
   if (!auth) {
-    return NextResponse.json({ detail: "Sign in required." }, { status: 401 });
+    return jsonError(401, "UNAUTHORIZED", "Sign in required.", requestId);
   }
+
+  if (!(await checkRateLimit("submissions", auth.user.id, 10, 3600))) {
+    return jsonError(
+      429,
+      "RATE_LIMITED",
+      "Too many submissions this hour. Please try again later.",
+      requestId,
+    );
+  }
+
   const body = (await req.json().catch(() => null)) as {
     name?: string;
     district_slug?: string;
@@ -57,30 +82,38 @@ export async function POST(req: NextRequest) {
     upload_ids?: string[];
   } | null;
 
-  if (!body?.name || !body.district_slug || !body.category_slug || !body.locality || !body.description) {
-    return NextResponse.json({ detail: "Missing required place fields." }, { status: 400 });
+  const name = String(body?.name || "").trim().slice(0, 120);
+  const locality = String(body?.locality || "").trim().slice(0, 120);
+  const description = String(body?.description || "").trim().slice(0, 2000);
+  if (!name || !body?.district_slug || !body?.category_slug || !locality || !description) {
+    return jsonError(400, "VALIDATION_ERROR", "Missing required place fields.", requestId);
   }
   const lat = Number(body.lat);
   const lng = Number(body.lng);
-  if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
-    return NextResponse.json({ detail: "Valid map coordinates are required." }, { status: 400 });
+  if (
+    !Number.isFinite(lat) ||
+    !Number.isFinite(lng) ||
+    Math.abs(lat) > 90 ||
+    Math.abs(lng) > 180
+  ) {
+    return jsonError(400, "INVALID_COORDS", "Valid map coordinates are required.", requestId);
   }
 
   const db = getSupabaseAdmin();
-  const { data: district } = await db
-    .from("districts")
-    .select("id, name, slug")
-    .eq("slug", body.district_slug)
-    .maybeSingle();
-  const { data: category } = await db
-    .from("categories")
-    .select("id, slug")
-    .eq("slug", body.category_slug)
-    .eq("is_active", true)
-    .maybeSingle();
+  const [districtRes, categoryRes] = await Promise.all([
+    db.from("districts").select("id, name, slug").eq("slug", body.district_slug).maybeSingle(),
+    db
+      .from("categories")
+      .select("id, slug")
+      .eq("slug", body.category_slug)
+      .eq("is_active", true)
+      .maybeSingle(),
+  ]);
+  const district = districtRes.data;
+  const category = categoryRes.data;
 
   if (!district || !category) {
-    return NextResponse.json({ detail: "Invalid district or category." }, { status: 400 });
+    return jsonError(400, "INVALID_TAXONOMY", "Invalid district or category.", requestId);
   }
 
   const { data: inside } = await db.rpc("is_point_in_district", {
@@ -90,13 +123,15 @@ export async function POST(req: NextRequest) {
     p_buffer_meters: 300,
   });
   if (inside === false) {
-    return NextResponse.json(
-      { detail: `Map pin is outside ${district.name} district boundary.` },
-      { status: 400 },
+    return jsonError(
+      400,
+      "OUTSIDE_DISTRICT",
+      `Map pin is outside ${district.name} district boundary.`,
+      requestId,
     );
   }
 
-  const idemKey = req.headers.get("idempotency-key") || "";
+  const idemKey = (req.headers.get("idempotency-key") || "").slice(0, 80);
   if (idemKey) {
     const { data: existing } = await db
       .from("places")
@@ -104,30 +139,30 @@ export async function POST(req: NextRequest) {
       .eq("contributor_id", auth.user.id)
       .eq("idempotency_key", idemKey)
       .maybeSingle();
-    if (existing) return NextResponse.json(existing);
+    if (existing) return jsonOk(existing, { requestId });
   }
 
-  let slug = slugify(body.name) || "place";
+  let slug = slugify(name) || "place";
   const { data: conflict } = await db.from("places").select("id").eq("slug", slug).maybeSingle();
   if (conflict) slug = `${slug}-${district.slug}-${Date.now().toString(36).slice(-4)}`;
 
   const { data: place, error } = await db
     .from("places")
     .insert({
-      name: body.name.trim(),
-      name_normalized: normalizeKeralaName(body.name),
+      name,
+      name_normalized: normalizeKeralaName(name),
       slug,
       district_id: district.id,
       category_id: category.id,
       contributor_id: auth.user.id,
-      locality: body.locality.trim(),
+      locality,
       location: `SRID=4326;POINT(${lng} ${lat})`,
-      description: body.description.trim(),
-      directions: String(body.directions || "").trim(),
-      hours: String(body.hours || "").trim(),
-      fees: String(body.fees || "").trim(),
-      best_time: String(body.best_time || "").trim(),
-      access_notes: String(body.access_notes || "").trim(),
+      description,
+      directions: String(body.directions || "").trim().slice(0, 500),
+      hours: String(body.hours || "").trim().slice(0, 160),
+      fees: String(body.fees || "").trim().slice(0, 160),
+      best_time: String(body.best_time || "").trim().slice(0, 160),
+      access_notes: String(body.access_notes || "").trim().slice(0, 500),
       status: "pending",
       idempotency_key: idemKey,
     })
@@ -135,18 +170,25 @@ export async function POST(req: NextRequest) {
     .single();
 
   if (error || !place) {
-    return NextResponse.json(
-      { detail: error?.message || "Could not submit place." },
-      { status: 500 },
-    );
+    logApiEvent("error", "submission_insert_failed", {
+      request_id: requestId,
+      code: error?.code,
+    });
+    return jsonError(500, "DB_ERROR", "Could not submit place.", requestId);
   }
 
-  if (Array.isArray(body.upload_ids) && body.upload_ids.length > 0) {
+  const uploadIds = Array.isArray(body.upload_ids)
+    ? body.upload_ids.filter((id) => typeof id === "string" && isUuid(id)).slice(0, 5)
+    : [];
+  if (uploadIds.length > 0) {
+    // Ownership check prevents attaching another member's upload ID
     const { data: uploads } = await db
       .from("pending_uploads")
       .select("id, public_url")
-      .in("id", body.upload_ids)
-      .eq("purpose", "place");
+      .in("id", uploadIds)
+      .eq("purpose", "place")
+      .eq("uploader_id", auth.user.id)
+      .eq("status", "quarantined");
     if (uploads?.length) {
       await db.from("place_photos").insert(
         uploads.map((u, idx) => ({
@@ -163,5 +205,5 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  return NextResponse.json(place, { status: 201 });
+  return jsonOk(place, { status: 201, requestId });
 }
